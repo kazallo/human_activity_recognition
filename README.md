@@ -1,2 +1,2 @@
 # human_activity_recognition
-Comparision between activity recognition with accelerometer data and gyroscope data. In wich movements is gyroscope data nessecary and in wich movements is accelerometer data enough to classify the movement.
+Comparision between accelerometer data and gyroscope data in activity recognition. Does accelerometer data suffice for the classification of activities and when does the classification of certain activities benefit from additional gyroscope data?
