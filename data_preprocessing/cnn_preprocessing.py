@@ -64,6 +64,24 @@ def get_feature_cols(sensor_type):
     else:
         raise ValueError(f"Unbekannter Sensor Type:{sensor_type}")
 
+def load_split_data(base_dir,activitys_dir, allowed_persons, label_map, sensor_type="acc", window_size=75, stride=19):
+    feature_cols=get_feature_cols(sensor_type)
+    X_list=[]
+    y_list=[]
+    for activity, label in label_map.items():
+        activity_list=os.listdir(os.path.join(base_dir,activitys_dir,activity))
+        for file in activity_list:
+           if file.endswith(".csv"):
+               person_id= file.split("_")[1] 
+               if person_id not in allowed_persons:
+                   continue
+               df=pd.read_csv(os.path.join(activitys_dir,activity, file))
+               windows = create_windows(df, feature_cols, window_size, stride)
+               X_list.extend(windows)
+               y_list.extend(len(windows)*[label])
+    return np.array(X_list, dtype=np.float32), np.array(y_list, dtype=np.int64)
+               
+
 
 
 
