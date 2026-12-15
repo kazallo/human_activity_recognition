@@ -7,12 +7,20 @@ base_dir="/Users/theozech/Documents/Projects/human_activity_recognition/Data"
 activitys_dir=os.path.join(base_dir, "activity")
 activities = os.listdir(activitys_dir)
 
-def split_persons(base_dir, seed=42):
+EXCLUDED_ACTIVITIES = {"catch_ball", "throw_ball", "open_door"}
+
+def get_label_map(activitys_dir, excluded=EXCLUDED_ACTIVITIES):
+    activities = sorted([
+        a for a in os.listdir(activitys_dir)
+        if os.path.isdir(os.path.join(activitys_dir, a)) and a not in excluded
+    ])
+    return {act: idx for idx, act in enumerate(activities)}
+def split_persons(activitys_dir, seed=42):
     excluded = {"catch_ball", "throw_ball", "open_door"}
     clean_persons = set()
     nan_persons = set()
-    for activity in os.listdir(base_dir):
-        activity_dir = os.path.join(base_dir, activity)
+    for activity in os.listdir(activitys_dir):
+        activity_dir = os.path.join(activitys_dir, activity)
         if not os.path.isdir(activity_dir) or activity in excluded:
             continue
         for file in os.listdir(activity_dir):
@@ -64,12 +72,12 @@ def get_feature_cols(sensor_type):
     else:
         raise ValueError(f"Unbekannter Sensor Type:{sensor_type}")
 
-def load_split_data(base_dir,activitys_dir, allowed_persons, label_map, sensor_type="acc", window_size=75, stride=19):
+def load_split_data(activitys_dir, allowed_persons, label_map, sensor_type="acc", window_size=75, stride=19):
     feature_cols=get_feature_cols(sensor_type)
     X_list=[]
     y_list=[]
     for activity, label in label_map.items():
-        activity_list=os.listdir(os.path.join(base_dir,activitys_dir,activity))
+        activity_list=os.listdir(os.path.join(activitys_dir,activity))
         for file in activity_list:
            if file.endswith(".csv"):
                person_id= file.split("_")[1] 
@@ -82,7 +90,15 @@ def load_split_data(base_dir,activitys_dir, allowed_persons, label_map, sensor_t
     return np.array(X_list, dtype=np.float32), np.array(y_list, dtype=np.int64)
                
 
-
+def normalize_splits(X_train, X_val, X_test):
+    # 1. Mittelwert & Std NUR auf X_train pro Kanal berechnen → Shape (1, C, 1)
+    mean = X_train.mean(axis=(0, 2), keepdims=True)
+    std = X_train.std(axis=(0, 2), keepdims=True) + 1e-8  # +1e-8 verhindert Division durch 0
+    # 2. Exakt dieselben mean & std auf alle 3 Splits anwenden (kein Data Leakage!)
+    X_train = (X_train - mean) / std
+    X_val = (X_val - mean) / std
+    X_test = (X_test - mean) / std
+    return X_train, X_val, X_test
 
 
 
@@ -97,7 +113,13 @@ def load_split_data(base_dir,activitys_dir, allowed_persons, label_map, sensor_t
 
 
 if __name__ == "__main__":
-    train_persons, val_persons, test_persons = split_persons(activitys_dir)
-    print("Train Persons:", train_persons)
-    print("Validation Persons:", val_persons)
-    print("Test Persons:", test_persons)
+    train_person,test_person,val_person=split_persons(activitys_dir)
+    label_map=get_label_map(activitys_dir)
+    X_train,y_train=load_split_data(activitys_dir,train_person ,label_map)
+    X_val,y_val=load_split_data(activitys_dir,val_person ,label_map)
+    X_test,y_test=load_split_data(activitys_dir,test_person ,label_map)
+    print("Train:", X_train.shape, y_train.shape, "| NaNs:", np.isnan(X_train).any())
+    print("Val:  ", X_val.shape,   y_val.shape,   "| NaNs:", np.isnan(X_val).any())
+    print("Test: ", X_test.shape,  y_test.shape,  "| NaNs:", np.isnan(X_test).any())
+    print(X_test)
+    X_train_norm, X_val_norm, X_test_norm=normalize_splits(X_train, X_val, X_test)
