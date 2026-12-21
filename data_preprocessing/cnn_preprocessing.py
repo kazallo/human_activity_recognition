@@ -2,10 +2,10 @@ import pandas as pd
 import os as os
 import random
 import numpy as np
+from pathlib import Path
 
-base_dir="/Users/theozech/Documents/Projects/human_activity_recognition/Data"
+base_dir = Path(__file__).resolve().parents[2] / "data"
 activitys_dir=os.path.join(base_dir, "activity")
-activities = os.listdir(activitys_dir)
 
 EXCLUDED_ACTIVITIES = {"catch_ball", "throw_ball", "open_door"}
 
@@ -92,7 +92,7 @@ def load_split_data( allowed_persons, label_map,data_path=activitys_dir, sensor_
     return np.array(X_list, dtype=np.float32), np.array(y_list, dtype=np.int64)
                
 
-def normalize_splits(X_train, X_val, X_test):
+def normalize_splits(X_train, X_val, X_test, return_stats=False):
     # 1. Mittelwert & Std NUR auf X_train pro Kanal berechnen → Shape (1, C, 1)
     mean = X_train.mean(axis=(0, 2), keepdims=True)
     std = X_train.std(axis=(0, 2), keepdims=True) + 1e-8  # +1e-8 verhindert Division durch 0
@@ -100,6 +100,8 @@ def normalize_splits(X_train, X_val, X_test):
     X_train = (X_train - mean) / std
     X_val = (X_val - mean) / std
     X_test = (X_test - mean) / std
+    if return_stats:
+        return X_train, X_val, X_test, mean, std
     return X_train, X_val, X_test
 
 
