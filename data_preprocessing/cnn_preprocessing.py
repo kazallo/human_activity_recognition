@@ -3,7 +3,7 @@ import os as os
 import random
 import numpy as np
 
-base_dir="/Users/theozech/Documents/Projects/human_activity_recognition/Data"
+base_dir="../data"
 activitys_dir=os.path.join(base_dir, "activity")
 activities = os.listdir(activitys_dir)
 
