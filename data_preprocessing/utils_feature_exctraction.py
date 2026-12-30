@@ -9,17 +9,15 @@ def split_dataset_sensors(filepath):
     torso_cols = ra_df.columns[13:19]
     leg_cols = ra_df.columns[19:]
 
-    print(left_wrist_cols)
-
     left_wrist_data = ra_df[left_wrist_cols]
     right_wrist_data = ra_df[right_wrist_cols]
     torso_data = ra_df[torso_cols]
     leg_data = ra_df[leg_cols]
 
-    return left_wrist_data, right_wrist_data, torso_data, leg_data
+    return (left_wrist_data, right_wrist_data, torso_data, leg_data)
 
 
-def basic_static_vals(df, sensor):
+def basic_static_vals(df, sensor:str, sensor_location:str):
     df_cols = df.columns[:]
     if sensor == "acc":
         min_x = df[df_cols[0]].min()
@@ -39,18 +37,18 @@ def basic_static_vals(df, sensor):
         median_z = df[df_cols[2]].median()
 
         vals = {
-                "min_acc_x" : min_x,
-                "min_acc_y" : min_y,
-                "min_acc_z" : min_z,
-                "max_acc_x" : max_x,
-                "max_acc_y" : max_y,
-                "max_acc_z" : max_z,
-                "mean_acc_x" : mean_x,
-                "mean_acc_y" : mean_y,
-                "mean_acc_z" : mean_z,
-                "median_acc_x" : median_x,
-                "median_acc_y" : median_y,
-                "median_acc_z" : median_z,
+                sensor_location + "_min_acc_x" : min_x,
+                sensor_location + "_min_acc_y" : min_y,
+                sensor_location + "_min_acc_z" : min_z,
+                sensor_location + "_max_acc_x" : max_x,
+                sensor_location + "_max_acc_y" : max_y,
+                sensor_location + "_max_acc_z" : max_z,
+                sensor_location + "_mean_acc_x" : mean_x,
+                sensor_location + "_mean_acc_y" : mean_y,
+                sensor_location + "_mean_acc_z" : mean_z,
+                sensor_location + "_median_acc_x" : median_x,
+                sensor_location + "_median_acc_y" : median_y,
+                sensor_location + "_median_acc_z" : median_z,
             }
         return vals
 
@@ -72,18 +70,18 @@ def basic_static_vals(df, sensor):
         median_z = df[df_cols[-1]].median()
 
         vals = {
-                "min_gyro_x" : min_x,
-                "min_gyro_y" : min_y,
-                "min_gyro_z" : min_z,
-                "max_gyro_x" : max_x,
-                "max_gyro_y" : max_y,
-                "max_gyro_z" : max_z,
-                "mean_gyro_x" : mean_x,
-                "mean_gyro_y" : mean_y,
-                "mean_gyro_z" : mean_z,
-                "median_gyro_x" : median_x,
-                "median_gyro_y" : median_y,
-                "median_gyro_z" : median_z,
+                sensor_location + "_min_gyro_x" : min_x,
+                sensor_location + "_min_gyro_y" : min_y,
+                sensor_location + "_min_gyro_z" : min_z,
+                sensor_location + "_max_gyro_x" : max_x,
+                sensor_location + "_max_gyro_y" : max_y,
+                sensor_location + "_max_gyro_z" : max_z,
+                sensor_location + "_mean_gyro_x" : mean_x,
+                sensor_location + "_mean_gyro_y" : mean_y,
+                sensor_location + "_mean_gyro_z" : mean_z,
+                sensor_location + "_median_gyro_x" : median_x,
+                sensor_location + "_median_gyro_y" : median_y,
+                sensor_location + "_median_gyro_z" : median_z,
             }
         
         return vals
