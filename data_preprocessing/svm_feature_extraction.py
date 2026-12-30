@@ -21,7 +21,7 @@ for act in actvities:
 
     for csv in content:
         filepath = path + f"/{csv}"
-        dfs = split_dataset_sensors(filepath)
+        dfs, timestamps = split_dataset_sensors(filepath)
 
         data = {
                 "id" : cntr,
@@ -31,8 +31,8 @@ for act in actvities:
 
         for i, location  in enumerate(sensor_locations):
 
-            static_vals_acc = basic_static_vals(dfs[i], "acc", location)
-            static_vals_gyro = basic_static_vals(dfs[i], "gyro", location)
+            static_vals_acc = basic_static_vals_per_ax(dfs[i], "acc", location)
+            static_vals_gyro = basic_static_vals_per_ax(dfs[i], "gyro", location)
 
             vals = static_vals_acc | static_vals_gyro
             data |= vals
