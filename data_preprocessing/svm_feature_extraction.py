@@ -21,20 +21,27 @@ for act in actvities:
 
     for csv in content:
         filepath = path + f"/{csv}"
-        dfs, timestamps = split_dataset_sensors(filepath)
+        dfs = split_dataset_sensors(filepath)
+        sampling_rate = 50  # Hz
+        person = csv[9:12]
+
+        if person == "P03":
+            continue
 
         data = {
                 "id" : cntr,
                 "activity" : act,
-                "person" : csv[9:12]
+                "person" : person
             }
 
         for i, location  in enumerate(sensor_locations):
 
             static_vals_acc = basic_static_vals_per_ax(dfs[i], "acc", location)
             static_vals_gyro = basic_static_vals_per_ax(dfs[i], "gyro", location)
+            spectral_vals_acc = spectral_vals_per_ax(dfs[i], "acc", location, sampling_rate)
+            spectral_vals_gyro = spectral_vals_per_ax(dfs[i], "gyro", location, sampling_rate)
 
-            vals = static_vals_acc | static_vals_gyro
+            vals = static_vals_acc | static_vals_gyro | spectral_vals_acc | spectral_vals_gyro
             data |= vals
 
         rows.append(data)

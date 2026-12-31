@@ -1,6 +1,7 @@
 import pandas as pd  
 import numpy as np
 from scipy.stats import entropy
+from scipy.signal import find_peaks
 
 
 def split_dataset_sensors(filepath):
@@ -17,8 +18,176 @@ def split_dataset_sensors(filepath):
     torso_data = ra_df[torso_cols]
     leg_data = ra_df[leg_cols]
 
-    return (left_wrist_data, right_wrist_data, torso_data, leg_data), timestamps 
+    return (left_wrist_data, right_wrist_data, torso_data, leg_data)
 
+
+def _fft_spectrum(signal, sampling_rate):
+    """Einseitiges Spektrum nach Entfernen des Gleichanteils."""
+    if not np.isfinite(sampling_rate) or sampling_rate <= 0:
+        raise ValueError("sampling_rate muss positiv und endlich sein.")
+    values = np.asarray(signal, dtype=float)
+    if values.ndim != 1 or len(values) < 2 or not np.isfinite(values).all():
+        return None
+    magnitudes = np.abs(np.fft.rfft(values - values.mean()))
+    frequencies = np.fft.rfftfreq(len(values), d=1 / sampling_rate)
+    return frequencies, magnitudes
+
+
+def spectral_centroid(signal, sampling_rate):
+    """Mit FFT-Magnituden gewichteter Frequenzmittelwert in Hz."""
+    spectrum = _fft_spectrum(signal, sampling_rate)
+    if spectrum is None:
+        return np.nan
+    frequencies, magnitudes = spectrum
+    if magnitudes.sum() == 0:
+        return np.nan
+    return np.sum(frequencies * magnitudes) / magnitudes.sum()
+
+
+def spectral_entropy(signal, sampling_rate):
+    """Shannon-Entropie des Leistungsspektrums in Bit (unnormiert)."""
+    spectrum = _fft_spectrum(signal, sampling_rate)
+    if spectrum is None:
+        return np.nan
+    _, magnitudes = spectrum
+    power = magnitudes ** 2
+    if power.sum() == 0:
+        return np.nan
+    return entropy(power, base=2)
+
+
+def spectral_variance(signal, sampling_rate):
+    """Mit FFT-Magnituden gewichtete Frequenzvarianz in Hz hoch 2."""
+    spectrum = _fft_spectrum(signal, sampling_rate)
+    if spectrum is None:
+        return np.nan
+    frequencies, magnitudes = spectrum
+    if magnitudes.sum() == 0:
+        return np.nan
+    centroid = np.sum(frequencies * magnitudes) / magnitudes.sum()
+    return np.sum((frequencies - centroid) ** 2 * magnitudes) / magnitudes.sum()
+
+
+def spectral_vals_per_ax(df, sensor:str, sensor_location:str, sampling_rate):
+    df_cols = df.columns[:]
+    if sensor == "acc":
+        centroid_x = spectral_centroid(df[df_cols[0]], sampling_rate)
+        centroid_y = spectral_centroid(df[df_cols[1]], sampling_rate)
+        centroid_z = spectral_centroid(df[df_cols[2]], sampling_rate)
+
+        entropy_x = spectral_entropy(df[df_cols[0]], sampling_rate)
+        entropy_y = spectral_entropy(df[df_cols[1]], sampling_rate)
+        entropy_z = spectral_entropy(df[df_cols[2]], sampling_rate)
+
+        variance_x = spectral_variance(df[df_cols[0]], sampling_rate)
+        variance_y = spectral_variance(df[df_cols[1]], sampling_rate)
+        variance_z = spectral_variance(df[df_cols[2]], sampling_rate)
+
+        vals = {
+                sensor_location + "_spectral_centroid_acc_x" : centroid_x,
+                sensor_location + "_spectral_centroid_acc_y" : centroid_y,
+                sensor_location + "_spectral_centroid_acc_z" : centroid_z,
+                sensor_location + "_spectral_entropy_acc_x" : entropy_x,
+                sensor_location + "_spectral_entropy_acc_y" : entropy_y,
+                sensor_location + "_spectral_entropy_acc_z" : entropy_z,
+                sensor_location + "_spectral_variance_acc_x" : variance_x,
+                sensor_location + "_spectral_variance_acc_y" : variance_y,
+                sensor_location + "_spectral_variance_acc_z" : variance_z,
+            }
+        return vals
+
+    if sensor == "gyro":
+        centroid_x = spectral_centroid(df[df_cols[-3]], sampling_rate)
+        centroid_y = spectral_centroid(df[df_cols[-2]], sampling_rate)
+        centroid_z = spectral_centroid(df[df_cols[-1]], sampling_rate)
+
+        entropy_x = spectral_entropy(df[df_cols[-3]], sampling_rate)
+        entropy_y = spectral_entropy(df[df_cols[-2]], sampling_rate)
+        entropy_z = spectral_entropy(df[df_cols[-1]], sampling_rate)
+
+        variance_x = spectral_variance(df[df_cols[-3]], sampling_rate)
+        variance_y = spectral_variance(df[df_cols[-2]], sampling_rate)
+        variance_z = spectral_variance(df[df_cols[-1]], sampling_rate)
+
+        vals = {
+                sensor_location + "_spectral_centroid_gyro_x" : centroid_x,
+                sensor_location + "_spectral_centroid_gyro_y" : centroid_y,
+                sensor_location + "_spectral_centroid_gyro_z" : centroid_z,
+                sensor_location + "_spectral_entropy_gyro_x" : entropy_x,
+                sensor_location + "_spectral_entropy_gyro_y" : entropy_y,
+                sensor_location + "_spectral_entropy_gyro_z" : entropy_z,
+                sensor_location + "_spectral_variance_gyro_x" : variance_x,
+                sensor_location + "_spectral_variance_gyro_y" : variance_y,
+                sensor_location + "_spectral_variance_gyro_z" : variance_z,
+            }
+        return vals
+
+
+def mean_peak_distance(signal):
+    values = signal.to_numpy()
+    if len(values) < 3 or not np.isfinite(values).all():
+        return np.nan
+
+    prominence = values.std()
+    if prominence == 0:
+        return np.nan
+
+    peaks, _ = find_peaks(values, prominence=prominence)
+    if len(peaks) < 2:
+        return np.nan
+    return np.diff(peaks).mean()
+
+
+def correlation_sensor_locations(df_left_wrist, df_right_wrist, df_torso, df_leg, sensor):
+    df_cols = df_left_wrist.columns[:]
+    if sensor == "acc":
+        magnitude_left_wrist = (df_left_wrist[df_cols[0]]**2 + df_left_wrist[df_cols[1]]**2 + df_left_wrist[df_cols[2]]**2)**0.5
+        magnitude_right_wrist = (df_right_wrist[df_cols[0]]**2 + df_right_wrist[df_cols[1]]**2 + df_right_wrist[df_cols[2]]**2)**0.5
+        magnitude_torso = (df_torso[df_cols[0]]**2 + df_torso[df_cols[1]]**2 + df_torso[df_cols[2]]**2)**0.5
+        magnitude_leg = (df_leg[df_cols[0]]**2 + df_leg[df_cols[1]]**2 + df_leg[df_cols[2]]**2)**0.5
+
+        corr_lr = magnitude_left_wrist.corr(magnitude_right_wrist, method="pearson")
+        corr_ltorso = magnitude_left_wrist.corr(magnitude_torso, method="pearson")
+        corr_lleg = magnitude_left_wrist.corr(magnitude_leg, method="pearson")
+        corr_rtorso = magnitude_right_wrist.corr(magnitude_torso, method="pearson")
+        corr_rleg = magnitude_right_wrist.corr(magnitude_leg, method="pearson")
+        corr_torsoleg = magnitude_torso.corr(magnitude_leg, method="pearson")
+
+        data = {
+            "corr_left_right_acc" : corr_lr,
+            "corr_left_torso_acc" : corr_ltorso,
+            "corr_left_leg_acc" : corr_lleg,
+            "corr_right_torso_acc" : corr_rtorso,
+            "corr_right_leg_acc" : corr_rleg,
+            "corr_torso_leg_acc" : corr_torsoleg
+            
+        }
+        return data
+
+    if sensor == "gyro":
+        magnitude_left_wrist = (df_left_wrist[df_cols[-3]]**2 + df_left_wrist[df_cols[-2]]**2 + df_left_wrist[df_cols[-1]]**2)**0.5
+        magnitude_right_wrist = (df_right_wrist[df_cols[-3]]**2 + df_right_wrist[df_cols[-2]]**2 + df_right_wrist[df_cols[-1]]**2)**0.5
+        magnitude_torso = (df_torso[df_cols[-3]]**2 + df_torso[df_cols[-2]]**2 + df_torso[df_cols[-1]]**2)**0.5
+        magnitude_leg = (df_leg[df_cols[-3]]**2 + df_leg[df_cols[-2]]**2 + df_leg[df_cols[-1]]**2)**0.5
+
+        corr_lr = magnitude_left_wrist.corr(magnitude_right_wrist, method="pearson")
+        corr_ltorso = magnitude_left_wrist.corr(magnitude_torso, method="pearson")
+        corr_lleg = magnitude_left_wrist.corr(magnitude_leg, method="pearson")
+        corr_rtorso = magnitude_right_wrist.corr(magnitude_torso, method="pearson")
+        corr_rleg = magnitude_right_wrist.corr(magnitude_leg, method="pearson")
+        corr_torsoleg = magnitude_torso.corr(magnitude_leg, method="pearson")
+
+        data = {
+            "corr_left_right_gyro" : corr_lr,
+            "corr_left_torso_gyro" : corr_ltorso,
+            "corr_left_leg_gyro" : corr_lleg,
+            "corr_right_torso_gyro" : corr_rtorso,
+            "corr_right_leg_gyro" : corr_rleg,
+            "corr_torso_leg_gyro" : corr_torsoleg
+            
+        }
+        return data
+    
 
 def basic_static_vals_per_ax(df, sensor:str, sensor_location:str):
     df_cols = df.columns[:]
@@ -81,6 +250,10 @@ def basic_static_vals_per_ax(df, sensor:str, sensor_location:str):
         corr_xy = df[df_cols[0]].corr(df[df_cols[1]], method="pearson")
         corr_xz = df[df_cols[0]].corr(df[df_cols[2]], method="pearson")
         corr_yz = df[df_cols[1]].corr(df[df_cols[2]], method="pearson")
+
+        peak_distance_x = mean_peak_distance(df[df_cols[0]])
+        peak_distance_y = mean_peak_distance(df[df_cols[1]])
+        peak_distance_z = mean_peak_distance(df[df_cols[2]])
         
 
         vals = {
@@ -125,7 +298,10 @@ def basic_static_vals_per_ax(df, sensor:str, sensor_location:str):
                 sensor_location + "_entropy_acc_z" : entropy_z,
                 sensor_location + "_corr_acc_xy" : corr_xy,
                 sensor_location + "_corr_acc_xz" : corr_xz,
-                sensor_location + "_corr_acc_yz" : corr_yz,                
+                sensor_location + "_corr_acc_yz" : corr_yz,
+                sensor_location + "_peak_distance_acc_x" : peak_distance_x,
+                sensor_location + "_peak_distance_acc_y" : peak_distance_y,
+                sensor_location + "_peak_distance_acc_z" : peak_distance_z,                
             }
         return vals
 
@@ -189,6 +365,10 @@ def basic_static_vals_per_ax(df, sensor:str, sensor_location:str):
         corr_xz = df[df_cols[-3]].corr(df[df_cols[-1]], method="pearson")
         corr_yz = df[df_cols[-2]].corr(df[df_cols[-1]], method="pearson")
 
+        peak_distance_x = mean_peak_distance(df[df_cols[-3]])
+        peak_distance_y = mean_peak_distance(df[df_cols[-2]])
+        peak_distance_z = mean_peak_distance(df[df_cols[-1]])
+
 
         vals = {
                 sensor_location + "_min_gyro_x" : min_x,
@@ -232,14 +412,14 @@ def basic_static_vals_per_ax(df, sensor:str, sensor_location:str):
                 sensor_location + "_entropy_gyro_z" : entropy_z,
                 sensor_location + "_corr_gyro_xy" : corr_xy,
                 sensor_location + "_corr_gyro_xz" : corr_xz,
-                sensor_location + "_corr_gyro_yz" : corr_yz,                
+                sensor_location + "_corr_gyro_yz" : corr_yz,
+                sensor_location + "_peak_distance_gyro_x" : peak_distance_x,
+                sensor_location + "_peak_distance_gyro_y" : peak_distance_y,
+                sensor_location + "_peak_distance_gyro_z" : peak_distance_z,                
 
             }
         
         return vals
-
-
-
 
 
 
@@ -260,9 +440,16 @@ def basic_static_vals_magnitude(df, sensor:str, sensor_location:str):
         kurt = magnitude.kurt()
         rms = (magnitude ** 2).mean() ** 0.5
 
-        sma = ((df_cols[0]-df_cols[0].mean()).abs + (df_cols[1]-df_cols[1].mean()).abs + (df_cols[3]-df_cols[3].mean()).abs()).mean()
+        sma = (df[df_cols[0]].abs() + df[df_cols[1]].abs() + df[df_cols[2]].abs()).mean()
 
         energy = (magnitude**2).sum()
+
+        dynamic_x = df[df_cols[0]] - df[df_cols[0]].mean()
+        dynamic_y = df[df_cols[1]] - df[df_cols[1]].mean()
+        dynamic_z = df[df_cols[2]] - df[df_cols[2]].mean()
+
+        odba = (dynamic_x.abs() + dynamic_y.abs() + dynamic_z.abs()).sum()
+        vedba_mean = ((dynamic_x ** 2 + dynamic_y ** 2 + dynamic_z ** 2) ** 0.5).mean()
 
         vals = {
                 sensor_location + "_min_acc_magnitude" : min_val,
@@ -277,7 +464,9 @@ def basic_static_vals_magnitude(df, sensor:str, sensor_location:str):
                 sensor_location + "_kurt_acc_magnitude" : kurt,
                 sensor_location + "_rms_acc_magnitude" : rms,
                 sensor_location + "_sma_acc" :sma, 
-                sensor_location + "_energy_acc" : energy
+                sensor_location + "_energy_acc" : energy,
+                sensor_location + "_odba_acc" : odba,
+                sensor_location + "_vedba_mean_acc" : vedba_mean,
             }
         return vals
 
@@ -295,7 +484,7 @@ def basic_static_vals_magnitude(df, sensor:str, sensor_location:str):
         skew = magnitude.skew()
         kurt = magnitude.kurt()
         rms = (magnitude ** 2).mean() ** 0.5
-        sma = ((df_cols[0]-df_cols[0].mean()).abs + (df_cols[1]-df_cols[1].mean()).abs + (df_cols[3]-df_cols[3].mean()).abs()).mean()
+        sma = (df[df_cols[-3]].abs() + df[df_cols[-2]].abs() + df[df_cols[-1]].abs()).mean()
 
         energy = (magnitude**2).sum()
 
