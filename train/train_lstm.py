@@ -86,7 +86,7 @@ def evaluate(model, loader, criterion, device, num_classes):
 
 def train_loop(
     sensor_type="acc", num_epochs=20, batch_size=50, lr=0.002,
-    window_size=128, stride=19, seed=42, data_path=None, output_dir=PROJECT_ROOT,
+    window_size=75, stride=19, seed=42, data_path=None, output_dir=PROJECT_ROOT,
     hidden_dim=30, layer_dim=2, dropout=0.2, recurrent_dropout=0.2, dense_dim=15,
     evaluate_test=False,
 ):
