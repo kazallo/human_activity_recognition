@@ -3,6 +3,7 @@
 import argparse
 import json
 from pathlib import Path
+from uuid import uuid4
 
 import torch
 import torch.nn as nn
@@ -86,6 +87,8 @@ def evaluate(model, loader, criterion, device, num_classes):
 def train_loop(
     sensor_type="acc", num_epochs=20, batch_size=50, lr=0.002,
     window_size=128, stride=19, seed=42, data_path=None, output_dir=PROJECT_ROOT,
+    hidden_dim=30, layer_dim=2, dropout=0.2, recurrent_dropout=0.2, dense_dim=15,
+    evaluate_test=False,
 ):
     if num_epochs < 1:
         raise ValueError("num_epochs must be at least 1")
@@ -93,6 +96,11 @@ def train_loop(
         raise ValueError("batch_size must be at least 2 for BatchNorm")
     if lr <= 0 or window_size < 1 or stride < 1:
         raise ValueError("lr, window_size and stride must be positive")
+
+    if hidden_dim < 1 or layer_dim < 1 or dense_dim < 1:
+        raise ValueError("hidden_dim, layer_dim and dense_dim must be positive")
+    if not 0 <= dropout < 1 or not 0 <= recurrent_dropout < 1:
+        raise ValueError("dropout and recurrent_dropout must be in [0, 1)")
 
     torch.manual_seed(seed)
     device = torch.device(
@@ -127,24 +135,26 @@ def train_loop(
         raise ValueError(f"Classes without training windows: {missing}")
     class_weights = len(train_loader.dataset) / (num_classes * class_counts)
     model_config = {
-        "input_dim": in_channels, "hidden_dim": 30, "layer_dim": 2,
-        "output_dim": num_classes, "dropout": 0.2,
-        "recurrent_dropout": 0.2, "dense_dim": 15,
+        "input_dim": in_channels, "hidden_dim": hidden_dim, "layer_dim": layer_dim,
+        "output_dim": num_classes, "dropout": dropout,
+        "recurrent_dropout": recurrent_dropout, "dense_dim": dense_dim,
     }
     model = LSTMModel(**model_config).to(device)
     optimizer = Adam(model.parameters(), lr=lr)
     criterion = nn.CrossEntropyLoss(weight=class_weights.to(device))
 
     output_dir = Path(output_dir).resolve()
-    run_tag = f"{sensor_type}_w{window_size}_s{stride}_seed{seed}"
-    save_path = output_dir / "models" / "checkpoints" / f"best_lstm_{run_tag}.pt"
-    result_path = output_dir / "evaluation" / f"lstm_results_{run_tag}.json"
-    save_path.parent.mkdir(parents=True, exist_ok=True)
-    result_path.parent.mkdir(parents=True, exist_ok=True)
+    run_tag = f"{sensor_type}_w{window_size}_s{stride}_seed{seed}_{uuid4().hex}"
+    run_dir = output_dir / "evaluation" / "lstm_runs" / run_tag
+    run_dir.mkdir(parents=True, exist_ok=False)
+    save_path = run_dir / "best_model.pt"
+    result_path = run_dir / "results.json"
+    print(f"Ausgabeordner: {run_dir}", flush=True)
     config = {
         "sensor_type": sensor_type, "num_epochs": num_epochs,
         "batch_size": batch_size, "lr": lr, "window_size": window_size,
         "stride": stride, "seed": seed, "data_path": str(data_path),
+        "evaluate_test": evaluate_test, "run_id": run_tag,
     }
     best_val_f1 = -1.0
     best_epoch = 0
@@ -189,7 +199,10 @@ def train_loop(
         "config": config, "model_config": model_config, "label_map": label_map,
         "best_epoch": best_epoch, "history": history,
     }
-    for split_name, loader in (("validation", val_loader), ("test", test_loader)):
+    evaluation_splits = [("validation", val_loader)]
+    if evaluate_test:
+        evaluation_splits.append(("test", test_loader))
+    for split_name, loader in evaluation_splits:
         loss, metrics, matrix, predictions, labels = evaluate(
             model, loader, criterion, device, num_classes,
         )
@@ -226,6 +239,15 @@ def parse_args():
     parser.add_argument("--window-size", type=int, default=128)
     parser.add_argument("--stride", type=int, default=19)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--hidden-dim", type=int, default=30)
+    parser.add_argument("--layer-dim", type=int, default=2)
+    parser.add_argument("--dropout", type=float, default=0.2)
+    parser.add_argument("--recurrent-dropout", type=float, default=0.2)
+    parser.add_argument("--dense-dim", type=int, default=15)
+    parser.add_argument(
+        "--evaluate-test", action="store_true",
+        help="Testsplit nach abgeschlossener Modellauswahl explizit auswerten",
+    )
     parser.add_argument("--data-path", type=Path, default=None, help="Pfad zum activity-Ordner")
     parser.add_argument("--output-dir", type=Path, default=PROJECT_ROOT)
     return parser.parse_args()
@@ -237,4 +259,7 @@ if __name__ == "__main__":
         sensor_type=args.sensor, num_epochs=args.epochs, batch_size=args.batch_size,
         lr=args.lr, window_size=args.window_size, stride=args.stride, seed=args.seed,
         data_path=args.data_path, output_dir=args.output_dir,
+        hidden_dim=args.hidden_dim, layer_dim=args.layer_dim,
+        dropout=args.dropout, recurrent_dropout=args.recurrent_dropout,
+        dense_dim=args.dense_dim, evaluate_test=args.evaluate_test,
     )
