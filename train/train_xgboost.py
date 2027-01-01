@@ -5,6 +5,7 @@ from xgboost import XGBClassifier
 
 from data_preprocessing.cnn_preprocessing import split_persons
 from data_preprocessing.svm_preprocessing import get_feature_cols
+from sklearn.utils.class_weight import compute_sample_weight
 
 path = "../data/activity"
 csv_path = "../data/feature_extraction/feature_extraction_svm.csv"
@@ -37,11 +38,21 @@ if __name__ == "__main__":
     y_val = encoder.transform(y_val)
     y_test = encoder.transform(y_test)
 
+    weights = compute_sample_weight("balanced", y_train)
+
     xgb = XGBClassifier(random_state=42)
-    xgb.fit(X_train, y_train)
+    xgb.fit(X_train, y_train, sample_weight=weights)
+
+    #no weights
+    #xgb = XGBClassifier(random_state=42)
+    #xgb.fit(X_train, y_train)
 
     y_pred = xgb.predict(X_val)
 
     print(classification_report(y_val, y_pred, labels=range(len(encoder.classes_)),target_names=encoder.classes_, zero_division=0,))
     print(confusion_matrix(y_val, y_pred, labels=range(len(encoder.classes_))))
 
+# was ich noch machen muss:
+# xgboost training fertig machen mit gyro und acc un both dann schauen 
+# svm auch mit name is main und classification report auch bei zero divsion = 0 machen
+# modell abspeichern
