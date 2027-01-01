@@ -21,7 +21,7 @@ def get_feature_cols(df, sensor_type="both"):
     return [col for col in feature_cols if sensor_type in col.split("_")]
 
 
-def prepare_data(sensor_type="both", seed=42):
+def prepare_data(sensor_type="both", seed=42, return_preprocessing=False):
     df = pd.read_csv(csv_path)
     feature_cols = get_feature_cols(df, sensor_type)
     train_persons, val_persons, test_persons = split_persons(path, seed=seed)
@@ -48,4 +48,7 @@ def prepare_data(sensor_type="both", seed=42):
     X_val = scaler.transform(X_val)
     X_test = scaler.transform(X_test)
 
-    return X_train, y_train, X_val, y_val, X_test, y_test
+    data = (X_train, y_train, X_val, y_val, X_test, y_test)
+    if return_preprocessing:
+        return (*data, {"imputer": imputer, "scaler": scaler, "feature_cols": feature_cols})
+    return data
