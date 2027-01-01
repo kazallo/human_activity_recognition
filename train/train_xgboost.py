@@ -68,5 +68,3 @@ if __name__ == "__main__":
     (save_dir / "metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
     print(f"Modell gespeichert: {save_dir}")
 
-# was ich noch machen muss:
-# svm auch mit name is main und classification report auch bei zero divsion = 0 machen
