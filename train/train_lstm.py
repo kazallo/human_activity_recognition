@@ -1,6 +1,5 @@
-"""Train the HAR LSTM: python -m train.train_lstm --sensor both."""
+"""Compare both, acc and gyro: python -m train.train_lstm."""
 
-import argparse
 import json
 from pathlib import Path
 from uuid import uuid4
@@ -9,9 +8,10 @@ import torch
 import torch.nn as nn
 from sklearn.metrics import classification_report, confusion_matrix, precision_recall_fscore_support
 from torch.optim import Adam
+from torch.utils.data import DataLoader, TensorDataset
 
 from data_preprocessing.cnn_dataloader import get_dataloader
-from data_preprocessing.cnn_preprocessing import activitys_dir, get_feature_cols
+from data_preprocessing.cnn_preprocessing import activitys_dir, get_feature_cols, split_persons, load_split_data
 from models.Lstm import LSTMModel
 
 
@@ -230,36 +230,56 @@ def train_loop(
     return model
 
 
-def parse_args():
-    parser = argparse.ArgumentParser(description="Trainiere LSTM fuer Human Activity Recognition")
-    parser.add_argument("--sensor", default="acc", choices=["acc", "gyro", "both"])
-    parser.add_argument("--epochs", type=int, default=20)
-    parser.add_argument("--batch-size", type=int, default=50)
-    parser.add_argument("--lr", type=float, default=0.002)
-    parser.add_argument("--window-size", type=int, default=128)
-    parser.add_argument("--stride", type=int, default=19)
-    parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--hidden-dim", type=int, default=30)
-    parser.add_argument("--layer-dim", type=int, default=2)
-    parser.add_argument("--dropout", type=float, default=0.2)
-    parser.add_argument("--recurrent-dropout", type=float, default=0.2)
-    parser.add_argument("--dense-dim", type=int, default=15)
-    parser.add_argument(
-        "--evaluate-test", action="store_true",
-        help="Testsplit nach abgeschlossener Modellauswahl explizit auswerten",
-    )
-    parser.add_argument("--data-path", type=Path, default=None, help="Pfad zum activity-Ordner")
-    parser.add_argument("--output-dir", type=Path, default=PROJECT_ROOT)
-    return parser.parse_args()
-
-
 if __name__ == "__main__":
-    args = parse_args()
-    train_loop(
-        sensor_type=args.sensor, num_epochs=args.epochs, batch_size=args.batch_size,
-        lr=args.lr, window_size=args.window_size, stride=args.stride, seed=args.seed,
-        data_path=args.data_path, output_dir=args.output_dir,
-        hidden_dim=args.hidden_dim, layer_dim=args.layer_dim,
-        dropout=args.dropout, recurrent_dropout=args.recurrent_dropout,
-        dense_dim=args.dense_dim, evaluate_test=args.evaluate_test,
+    model_dir = PROJECT_ROOT / "models" / "lstm_best"
+    saved = json.loads((model_dir / "results.json").read_text(encoding="utf-8"))
+    config = saved["config"]
+    model_config = saved["model_config"]
+
+    params = {
+        "num_epochs": config["num_epochs"],
+        "batch_size": config["batch_size"],
+        "lr": config["lr"],
+        "window_size": config["window_size"],
+        "stride": config["stride"],
+        "seed": config["seed"],
+        "hidden_dim": model_config["hidden_dim"],
+        "layer_dim": model_config["layer_dim"],
+        "dropout": model_config["dropout"],
+        "recurrent_dropout": model_config["recurrent_dropout"],
+        "dense_dim": model_config["dense_dim"],
+    }
+
+    checkpoint = torch.load(model_dir / "best_model.pt", map_location="cpu", weights_only=True)
+    person_splits = checkpoint.get("person_splits")
+    if person_splits is None:
+        _, val_persons, _ = split_persons(seed=config["seed"])
+    else:
+        val_persons = person_splits["validation"]
+    if checkpoint["feature_cols"] != get_feature_cols(config["sensor_type"]):
+        raise ValueError("Sensor column order differs from the checkpoint")
+    label_map = checkpoint["label_map"]
+    X_val, y_val = load_split_data(
+        val_persons, label_map, sensor_type=config["sensor_type"],
+        window_size=config["window_size"], stride=config["stride"],
     )
+    stats = checkpoint["normalization"]
+    X_val = (torch.from_numpy(X_val) - stats["mean"]) / stats["std"]
+    val_loader = DataLoader(TensorDataset(X_val, torch.from_numpy(y_val)), batch_size=128)
+
+    model = LSTMModel(**checkpoint["model_config"])
+    model.load_state_dict(checkpoint["model_state_dict"])
+    _, metrics, matrix, predictions, labels = evaluate(
+        model, val_loader, nn.CrossEntropyLoss(), torch.device("cpu"), len(label_map),
+    )
+    class_names = sorted(label_map, key=label_map.get)
+    print("Both | Validierung")
+    print(classification_report(
+        labels.numpy(), predictions.argmax(dim=1).numpy(),
+        labels=list(range(len(class_names))), target_names=class_names, zero_division=0,
+    ))
+    print(matrix)
+
+    train_loop(sensor_type="acc", **params)
+
+    train_loop(sensor_type="gyro", **params)
