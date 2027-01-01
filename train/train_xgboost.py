@@ -1,4 +1,6 @@
 import pandas as pd
+import json
+from pathlib import Path
 from sklearn.preprocessing import LabelEncoder
 from sklearn.metrics import classification_report, confusion_matrix
 from xgboost import XGBClassifier
@@ -31,7 +33,8 @@ def prepare_data(sensor_type="both", seed=42):
 
 
 if __name__ == "__main__":
-    X_train, y_train, X_val, y_val, X_test, y_test = prepare_data(sensor_type="both")
+    sensor_type = "gyro"
+    X_train, y_train, X_val, y_val, X_test, y_test = prepare_data(sensor_type=sensor_type)
 
     encoder = LabelEncoder()
     y_train = encoder.fit_transform(y_train)
@@ -52,7 +55,18 @@ if __name__ == "__main__":
     print(classification_report(y_val, y_pred, labels=range(len(encoder.classes_)),target_names=encoder.classes_, zero_division=0,))
     print(confusion_matrix(y_val, y_pred, labels=range(len(encoder.classes_))))
 
+    save_dir = Path(__file__).resolve().parents[1] / "models" / "xgboost" / sensor_type
+    save_dir.mkdir(parents=True, exist_ok=True)
+    xgb.save_model(save_dir / "model.json")
+    metadata = {
+        "sensor_type": sensor_type,
+        "classes": encoder.classes_.tolist(),
+        "feature_cols": X_train.columns.tolist(),
+        "class_weight": "balanced",
+        "seed": 42,
+    }
+    (save_dir / "metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
+    print(f"Modell gespeichert: {save_dir}")
+
 # was ich noch machen muss:
-# xgboost training fertig machen mit gyro und acc un both dann schauen 
 # svm auch mit name is main und classification report auch bei zero divsion = 0 machen
-# modell abspeichern
