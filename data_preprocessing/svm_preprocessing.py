@@ -10,32 +10,42 @@ path = "../data/activity"
 csv_path = "../data/feature_extraction/feature_extraction_svm.csv"
 metadata_cols = ["id", "activity", "person", "file", "window_start"]
 
-imputer = SimpleImputer(strategy="median", add_indicator=True)
-scaler = StandardScaler()
+def get_feature_cols(df, sensor_type="both"):
+    if sensor_type not in ("acc", "gyro", "both"):
+        raise ValueError(f"Unbekannter Sensortyp: {sensor_type}")
 
-train_persons, val_persons, test_persons = split_persons(path)
-df = pd.read_csv(csv_path)
-print(df.columns)
+    feature_cols = df.drop(columns=metadata_cols).columns
+    if sensor_type == "both":
+        return feature_cols.tolist()
 
-train_mask = df["person"].isin(train_persons)
-train_df = df[train_mask]
-X_train = train_df.drop(columns=metadata_cols)
-y_train = train_df["activity"]
+    return [col for col in feature_cols if sensor_type in col.split("_")]
 
-val_mask = df["person"].isin(val_persons)
-val_df = df[val_mask]
-X_val = val_df.drop(columns=metadata_cols)
-y_val = val_df["activity"]
 
-test_mask = df["person"].isin(test_persons)
-test_df = df[test_mask]
-X_test = test_df.drop(columns=metadata_cols)
-y_test = test_df["activity"]
+def prepare_data(sensor_type="both", seed=42):
+    df = pd.read_csv(csv_path)
+    feature_cols = get_feature_cols(df, sensor_type)
+    train_persons, val_persons, test_persons = split_persons(path, seed=seed)
 
-X_train = imputer.fit_transform(X_train)
-X_val = imputer.transform(X_val)
-X_test = imputer.transform(X_test)
+    train_df = df[df["person"].isin(train_persons)]
+    val_df = df[df["person"].isin(val_persons)]
+    test_df = df[df["person"].isin(test_persons)]
 
-X_train = scaler.fit_transform(X_train)
-X_val = scaler.transform(X_val)
-X_test = scaler.transform(X_test)
+    X_train = train_df[feature_cols]
+    X_val = val_df[feature_cols]
+    X_test = test_df[feature_cols]
+    y_train = train_df["activity"]
+    y_val = val_df["activity"]
+    y_test = test_df["activity"]
+
+    imputer = SimpleImputer(strategy="median", add_indicator=True)
+    scaler = StandardScaler()
+
+    X_train = imputer.fit_transform(X_train)
+    X_val = imputer.transform(X_val)
+    X_test = imputer.transform(X_test)
+
+    X_train = scaler.fit_transform(X_train)
+    X_val = scaler.transform(X_val)
+    X_test = scaler.transform(X_test)
+
+    return X_train, y_train, X_val, y_val, X_test, y_test
