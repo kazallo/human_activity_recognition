@@ -20,6 +20,15 @@ def split_dataset_sensors(filepath):
 
     return (left_wrist_data, right_wrist_data, torso_data, leg_data)
 
+def create_windows(df, window_size=75, stride=19):
+    windows = []
+
+    for start in range(0, len(df) - window_size + 1, stride):
+        window = df.iloc[start:start + window_size]
+        windows.append(window)
+
+    return windows
+
 
 def _fft_spectrum(signal, sampling_rate):
     """Einseitiges Spektrum nach Entfernen des Gleichanteils."""
@@ -139,12 +148,16 @@ def mean_peak_distance(signal):
 
 
 def correlation_sensor_locations(df_left_wrist, df_right_wrist, df_torso, df_leg, sensor):
-    df_cols = df_left_wrist.columns[:]
+    df_left_cols = df_left_wrist.columns[:]
+    df_right_cols = df_right_wrist.columns[:]
+    df_torso_cols = df_torso.columns[:]
+    df_leg_cols = df_leg.columns[:]
+
     if sensor == "acc":
-        magnitude_left_wrist = (df_left_wrist[df_cols[0]]**2 + df_left_wrist[df_cols[1]]**2 + df_left_wrist[df_cols[2]]**2)**0.5
-        magnitude_right_wrist = (df_right_wrist[df_cols[0]]**2 + df_right_wrist[df_cols[1]]**2 + df_right_wrist[df_cols[2]]**2)**0.5
-        magnitude_torso = (df_torso[df_cols[0]]**2 + df_torso[df_cols[1]]**2 + df_torso[df_cols[2]]**2)**0.5
-        magnitude_leg = (df_leg[df_cols[0]]**2 + df_leg[df_cols[1]]**2 + df_leg[df_cols[2]]**2)**0.5
+        magnitude_left_wrist = (df_left_wrist[df_left_cols[0]]**2 + df_left_wrist[df_left_cols[1]]**2 + df_left_wrist[df_left_cols[2]]**2)**0.5
+        magnitude_right_wrist = (df_right_wrist[df_right_cols[0]]**2 + df_right_wrist[df_right_cols[1]]**2 + df_right_wrist[df_right_cols[2]]**2)**0.5
+        magnitude_torso = (df_torso[df_torso_cols[0]]**2 + df_torso[df_torso_cols[1]]**2 + df_torso[df_torso_cols[2]]**2)**0.5
+        magnitude_leg = (df_leg[df_leg_cols[0]]**2 + df_leg[df_leg_cols[1]]**2 + df_leg[df_leg_cols[2]]**2)**0.5
 
         corr_lr = magnitude_left_wrist.corr(magnitude_right_wrist, method="pearson")
         corr_ltorso = magnitude_left_wrist.corr(magnitude_torso, method="pearson")
@@ -165,10 +178,10 @@ def correlation_sensor_locations(df_left_wrist, df_right_wrist, df_torso, df_leg
         return data
 
     if sensor == "gyro":
-        magnitude_left_wrist = (df_left_wrist[df_cols[-3]]**2 + df_left_wrist[df_cols[-2]]**2 + df_left_wrist[df_cols[-1]]**2)**0.5
-        magnitude_right_wrist = (df_right_wrist[df_cols[-3]]**2 + df_right_wrist[df_cols[-2]]**2 + df_right_wrist[df_cols[-1]]**2)**0.5
-        magnitude_torso = (df_torso[df_cols[-3]]**2 + df_torso[df_cols[-2]]**2 + df_torso[df_cols[-1]]**2)**0.5
-        magnitude_leg = (df_leg[df_cols[-3]]**2 + df_leg[df_cols[-2]]**2 + df_leg[df_cols[-1]]**2)**0.5
+        magnitude_left_wrist = (df_left_wrist[df_left_cols[-3]]**2 + df_left_wrist[df_left_cols[-2]]**2 + df_left_wrist[df_left_cols[-1]]**2)**0.5
+        magnitude_right_wrist = (df_right_wrist[df_right_cols[-3]]**2 + df_right_wrist[df_right_cols[-2]]**2 + df_right_wrist[df_right_cols[-1]]**2)**0.5
+        magnitude_torso = (df_torso[df_torso_cols[-3]]**2 + df_torso[df_torso_cols[-2]]**2 + df_torso[df_torso_cols[-1]]**2)**0.5
+        magnitude_leg = (df_leg[df_leg_cols[-3]]**2 + df_leg[df_leg_cols[-2]]**2 + df_leg[df_leg_cols[-1]]**2)**0.5
 
         corr_lr = magnitude_left_wrist.corr(magnitude_right_wrist, method="pearson")
         corr_ltorso = magnitude_left_wrist.corr(magnitude_torso, method="pearson")
