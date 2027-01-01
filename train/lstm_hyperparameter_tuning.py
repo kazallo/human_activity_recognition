@@ -1,5 +1,7 @@
 import argparse
 import json
+from pathlib import Path
+from shutil import copy2
 from uuid import uuid4
 
 import optuna
@@ -48,8 +50,15 @@ def run_study(sensor_type="both", n_trials=20, num_epochs=20):
         direction="maximize", sampler=optuna.samplers.TPESampler(seed=42),
     )
     study.optimize(objective, n_trials=n_trials)
+    best = max(trials, key=lambda item: item["macro_f1"])
+    best_run = Path(best["result_path"]).parent
+    model_dir = PROJECT_ROOT / "models" / "lstm_best" / sensor_type
+    model_dir.mkdir(parents=True, exist_ok=True)
+    copy2(best_run / "best_model.pt", model_dir / "best_model.pt")
+    copy2(best_run / "results.json", model_dir / "results.json")
     print(f"Bester Validierungs-Macro-F1: {study.best_value:.4f}")
     print(f"Ergebnisse: {study_dir / 'results.json'}")
+    print(f"Modell zum Teilen: {model_dir}")
     return study
 
 

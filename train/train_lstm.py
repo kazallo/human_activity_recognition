@@ -119,6 +119,10 @@ def train_loop(
         sensor_type=sensor_type, batch_size=batch_size, window_size=window_size,
         stride=stride, seed=seed, data_path=data_path, return_stats=True,
     )
+    person_splits = dict(zip(
+        ("train", "validation", "test"),
+        [sorted(people) for people in split_persons(data_path, seed=seed)],
+    ))
     if len(train_loader) == 0:
         raise ValueError("No complete training batch; reduce batch_size")
     print(
@@ -184,6 +188,7 @@ def train_loop(
                 # Normalize (batch, channels, time) before the LSTM transpose.
                 "normalization": normalization,
                 "feature_cols": get_feature_cols(sensor_type),
+                "person_splits": person_splits,
             }, save_path)
             marker = "  <-- best!"
         print(
@@ -231,7 +236,7 @@ def train_loop(
 
 
 if __name__ == "__main__":
-    model_dir = PROJECT_ROOT / "models" / "lstm_best"
+    model_dir = PROJECT_ROOT / "models" / "lstm_best" / "both"
     saved = json.loads((model_dir / "results.json").read_text(encoding="utf-8"))
     config = saved["config"]
     model_config = saved["model_config"]
@@ -273,7 +278,7 @@ if __name__ == "__main__":
         model, val_loader, nn.CrossEntropyLoss(), torch.device("cpu"), len(label_map),
     )
     class_names = sorted(label_map, key=label_map.get)
-    print("Both | Validierung")
+    print(f"{config['sensor_type']} | Validierung")
     print(classification_report(
         labels.numpy(), predictions.argmax(dim=1).numpy(),
         labels=list(range(len(class_names))), target_names=class_names, zero_division=0,
